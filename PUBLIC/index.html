@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Belgaum Bus Tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    #bar { padding: 8px; background: #1a5fb4; color: white; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    #bar input, #bar button { padding: 8px; font-size: 16px; }
+    #map { height: calc(100vh - 56px); }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <input id="busNo" placeholder="Bus number, e.g. 12">
+    <button id="shareBtn">I'm on this bus</button>
+    <span id="status"></span>
+  </div>
+  <div id="map"></div>
+
+<script>
+  // Map centred on Belgaum
+  const map = L.map('map').setView([15.8497, 74.4977], 13);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  const markers = {};
+
+  async function refreshBuses() {
+    const res = await fetch('/api/buses');
+    const list = await res.json();
+    const seen = new Set();
+    list.forEach(b => {
+      seen.add(b.bus);
+      const text = 'Bus ' + b.bus + ' (' + b.sharing + ' sharing)';
+      if (markers[b.bus]) {
+        markers[b.bus].setLatLng([b.lat, b.lng]).setPopupContent(text);
+      } else {
+        markers[b.bus] = L.marker([b.lat, b.lng]).addTo(map).bindPopup(text);
+      }
+    });
+    for (const bus in markers) {
+      if (!seen.has(bus)) { map.removeLayer(markers[bus]); delete markers[bus]; }
+    }
+  }
+  setInterval(refreshBuses, 5000);
+  refreshBuses();
+
+  // Sharing my location
+  const riderId = localStorage.riderId || (localStorage.riderId = Math.random().toString(36).slice(2));
+  let watchId = null;
+  let currentBus = null;
+  let lastSent = 0;
+
+  const btn = document.getElementById('shareBtn');
+  const status = document.getElementById('status');
+
+  btn.onclick = () => {
+    if (watchId !== null) { stopSharing(); return; }
+    const bus = document.getElementById('busNo').value.trim();
+    if (!bus) { status.textContent = 'Type the bus number first'; return; }
+    currentBus = bus;
+    watchId = navigator.geolocation.watchPosition(pos => {
+      const now = Date.now();
+      if (now - lastSent < 5000) return; // send every 5 seconds
+      lastSent = now;
+      fetch('/api/location', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bus, riderId, lat: pos.coords.latitude, lng: pos.coords.longitude })
+      });
+      status.textContent = 'Sharing for bus ' + bus;
+    }, err => {
+      status.textContent = 'Location error: ' + err.message;
+    }, { enableHighAccuracy: true });
+    btn.textContent = 'Stop sharing';
+  };
+
+  function stopSharing() {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    fetch('/api/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bus: currentBus, riderId })
+    });
+    btn.textContent = "I'm on this bus";
+    status.textContent = '';
+  }
+</script>
+</body>
+</html>
