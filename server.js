@@ -48,4 +48,5 @@ app.get('/api/buses', (req, res) => {
   res.json(result);
 });
 
-app.listen(3000, () => console.log('Running on http://localhost:3000'));
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log('Running on port ' + PORT));
