@@ -70,16 +70,18 @@
         status.textContent = 'Location error: ' + (err && err.message ? err.message : 'unknown');
         return;
       }
-      const now = Date.now();
+           const now = Date.now();
       if (now - lastSent < 5000) return; // send every 5 seconds
       lastSent = now;
+      const lat = Number(pos.coords.latitude);
+      const lng = Number(pos.coords.longitude);
       fetch('/api/location', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bus, riderId, lat: pos.coords.latitude, lng: pos.coords.longitude })
-      });
-      status.textContent = 'Sharing for bus ' + bus;
-    };
+        body: JSON.stringify({ bus, riderId, lat, lng })
+      })
+        .then(r => { status.textContent = 'Server said ' + r.status + ' | ' + lat.toFixed(4) + ', ' + lng.toFixed(4); })
+        .catch(e => { status.textContent = 'Send failed: ' + e.message; });
     if (Geo) {
       Geo.requestPermissions().then(() => {
         Geo.watchPosition({ enableHighAccuracy: true }, onPos).then(id => { watchId = id; });
