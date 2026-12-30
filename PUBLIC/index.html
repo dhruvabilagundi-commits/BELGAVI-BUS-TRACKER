@@ -92,7 +92,9 @@
   };
 
   function stopSharing() {
-    navigator.geolocation.clearWatch(watchId);
+       const Geo = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation;
+    if (Geo && watchId !== 'capacitor') Geo.clearWatch({ id: watchId });
+    else if (!Geo) navigator.geolocation.clearWatch(watchId);
     watchId = null;
     fetch('/api/stop', {
       method: 'POST',
